@@ -1,0 +1,79 @@
+* Load data and merge in unharmonized variables
+use "$basepath/data/derived/cps_basic.dta", clear
+keep if inrange(age, 25, 54)
+merge 1:1 pid tm using "$basepath/data/derived/cps_unharmonized.dta", keep(3) nogenerate
+
+* Look at past employment history in the ORGs
+tab uh_j if wantjob == 1 & inlist(mish, 4, 8)
+
+* Tag discouragement-related reasons for not looking
+gen byte mismatch = (wantjob_reason == 1)
+
+* Tag active/passive job search
+gen byte active = 0
+gen byte passive = 0
+
+forvalues k = 1/6 {
+	replace active = 1 if inrange(uh_lkm`k'_b1, 1, 9)
+	replace passive = 1 if inrange(uh_lkm`k'_b1, 10, 13)
+}
+
+* Compare my measure of job search against the direct measure
+gen search1a = active | passive
+gen search1b = (uh_lk_b1 == 1)
+tab search1a search1b
+tab search1a search1b if wantjob == 0
+tab search1a search1b if wantjob == 1
+
+* Tag search within the preceding 12 months
+gen search12 = (uh_look12_b1 == 1)
+
+* Tag availability for work
+gen avail = (uh_dwavl_b1 == 1)
+
+* Marginal attachment is usually (1) want a job, (2) searched in last 12 months, (3) currently available
+* but there are some cases of marginal attachment despite unavailability
+tab marginal if wantjob == 1 & search12 == 1
+tab marginal if wantjob == 1 & search12 == 1 & avail == 1
+tab marginal if wantjob == 1 & search12 == 1 & avail == 0
+tab uh_dwavr_b1 if wantjob == 1 & marginal == 1 & search12 == 1 & avail == 0
+
+* Compare IPUMS vs. our measures of marginal and discouraged status
+gen marginal_check = (wantjob == 1 & search12 == 1 & avail == 1)
+gen discouraged_check = (wantjob == 1 & search12 == 1 & avail == 1 & mismatch == 1)
+
+tab marginal marginal_check
+tab discouraged discouraged_check
+
+* Compare measures of search activity
+tab uh_lk_b1 active
+tab uh_lk_b1 passive
+tab uh_lk_b1 search1a
+
+* Unemployment is usually (1) not employed and (2) either searching/available or on layoff
+gen ucheck1 = (emp == 0 & (search1b == 1 | whyunemp == 1))
+gen ucheck2 = (emp == 0 & ((search1b == 1 & uh_lkavl_b1 == 1) | whyunemp == 1))
+tab unemp ucheck1
+tab unemp ucheck2
+tab search1b if unemp > ucheck2
+tab search1b uh_lkavl_b1 if unemp > ucheck2
+
+* Some non-searchers/non-layoffs are unemployed
+tab search1b if unemp == 1
+tab whyunemp search1b if unemp == 1
+
+* Missing reason for not looking usually means the person actually did search
+tab wantjob_reason search1b if wantjob == 1, missing
+
+* We observe work status within preceding 12 months for anyone who searched within last 12 months
+tab uh_work12_b1 if wantjob == 1 & marginal == 0 & uh_look12_b1 == -1
+tab uh_work12_b1 if wantjob == 1 & marginal == 0 & uh_look12_b1 == 1
+tab uh_work12_b1 if wantjob == 1 & marginal == 1
+tab uh_work1_b1 if uh_work12_b1 == 1
+tab uh_work1_b1 if uh_work12_b1 != 1
+
+* Search intentions
+tab uh_intend_b2 if nlf == 1 & wantjob == 1 & inlist(mish, 4, 8)
+tab uh_intend_b2 if nlf == 1 & wantjob == 0 & inlist(mish, 4, 8)
+
+tab wantjob_reason uh_intend_b2 if nlf == 1 & wantjob == 1 & inlist(mish, 4, 8)
